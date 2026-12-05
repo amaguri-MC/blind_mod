@@ -1,0 +1,23 @@
+{
+	"required": true,
+	"package": "amaguri.trio.operator.view.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"ViewCameraMixin",
+		"ViewCloudMixin",
+		"ViewEntityDispatcherMixin",
+		"ViewEntityRendererMixin",
+		"ViewFogMixin",
+		"ViewFrustumMixin",
+		"ViewHandMixin",
+		"ViewHeldItemMixin",
+		"ViewLevelExtractorMixin",
+		"ViewLevelRendererMixin",
+		"ViewParticlesMixin",
+		"ViewSkyMixin",
+		"ViewTerrainMixin",
+		"ViewWeatherMixin",
+		"ViewWorldBorderMixin"
+	],
+	"injectors": { "defaultRequire": 1 }
+}

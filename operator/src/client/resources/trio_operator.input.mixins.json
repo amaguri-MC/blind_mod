@@ -1,0 +1,12 @@
+{
+	"required": true,
+	"package": "amaguri.trio.operator.input.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"InputKeyboardHandlerMixin",
+		"InputKeyboardInputMixin",
+		"InputMinecraftMixin",
+		"InputMouseHandlerMixin"
+	],
+	"injectors": { "defaultRequire": 1 }
+}

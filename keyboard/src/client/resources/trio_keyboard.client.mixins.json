@@ -1,0 +1,7 @@
+{
+	"required": true,
+	"package": "amaguri.trio.keyboard.client.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [],
+	"injectors": { "defaultRequire": 1 }
+}

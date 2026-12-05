@@ -1,0 +1,14 @@
+{
+	"required": true,
+	"package": "amaguri.trio.viewer.client.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"KeyboardHandlerInvoker",
+		"MouseHandlerInvoker",
+		"ViewerKeyboardHandlerMixin",
+		"ViewerMinecraftModifierMixin",
+		"ViewerModifierMixin",
+		"ViewerMouseHandlerMixin"
+	],
+	"injectors": { "defaultRequire": 1 }
+}

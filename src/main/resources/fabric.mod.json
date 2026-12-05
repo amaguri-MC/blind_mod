@@ -1,0 +1,22 @@
+{
+	"schemaVersion": 1,
+	"id": "blind_mod",
+	"version": "${version}",
+	"name": "Blind Mod（3人分業）",
+	"description": "1人のキャラを3人で動かす。視点主は見えるけど操作できない、マウス係・キーボード係は見えないけど操作できる。/blind で役割を選ぶ。",
+	"authors": ["amaguri-MC"],
+	"license": "All-Rights-Reserved",
+	"environment": "*",
+	"entrypoints": {
+		"main": ["amaguri.trio.BlindMod"],
+		"client": ["amaguri.trio.client.BlindClient"]
+	},
+	"mixins": [
+		{"config": "trio_viewer.client.mixins.json", "environment": "client"},
+		{"config": "trio_operator.view.mixins.json", "environment": "client"},
+		{"config": "trio_operator.input.mixins.json", "environment": "client"},
+		{"config": "trio_mouse.client.mixins.json", "environment": "client"},
+		{"config": "trio_keyboard.client.mixins.json", "environment": "client"}
+	],
+	"depends": {"fabricloader": ">=0.20.1", "minecraft": "~26.2", "java": ">=25", "fabric-api": "*"}
+}

@@ -1,0 +1,50 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+// 1つのMOD（blind_mod）。ソースは役割ごとのフォルダに分けて置き、全部を同梱する。
+//   src/            … 入口・fabric.mod.json・選択画面
+//   common/         … 通信の契約
+//   viewer/         … サーバー中継（main）と視点主クライアント（client）
+//   operator/       … 操作役の画面・入力の共通部
+//   mouse/ keyboard/ … 操作役ごとの入力取り込み
+base { archivesName = "blind_mod" }
+
+loom {
+	splitEnvironmentSourceSets()
+	mods {
+		"blind_mod" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+}
+
+sourceSets {
+	main {
+		java.srcDirs 'common/src/main/java', 'viewer/src/main/java'
+		resources.srcDirs 'common/src/main/resources'
+	}
+	client {
+		java.srcDirs 'viewer/src/client/java', 'operator/src/client/java', 'mouse/src/client/java', 'keyboard/src/client/java'
+		resources.srcDirs 'viewer/src/client/resources', 'operator/src/client/resources', 'mouse/src/client/resources', 'keyboard/src/client/resources'
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+processResources {
+	def v = project.version
+	inputs.property "version", v
+	filesMatching("fabric.mod.json") { expand "version": v }
+}
+
+tasks.withType(JavaCompile).configureEach { it.options.release = 25; it.options.encoding = 'UTF-8' }
+java {
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
