@@ -34,7 +34,7 @@ public abstract class InputKeyboardHandlerMixin {
 	@Inject(method = "charTyped(JLnet/minecraft/client/input/CharacterEvent;)V", at = @At("HEAD"), cancellable = true)
 	private void trio$captureChar(long window, CharacterEvent event, CallbackInfo ci) {
 		if (amaguri.trio.viewer.client.ViewerInject.injecting || !LocalBlock.blocking()) return;
-		if (LocalBlock.isKeyboard()) InputCapture.addChar(event.codepoint());
+		if (LocalBlock.isKeyboard() && !LocalBlock.chatPending()) InputCapture.addChar(event.codepoint());
 		ci.cancel();
 	}
 }
