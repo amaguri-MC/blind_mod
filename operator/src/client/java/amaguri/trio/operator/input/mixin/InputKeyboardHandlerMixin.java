@@ -11,13 +11,15 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** capturing() 中のキーはローカルで処理しない（ESC・F11 を除く）。キーボード係は取り込んで送る。 */
+/** capturing() 中のキーはローカルで処理しない（ESC・F11・自分のチャットを開くキーを除く）。キーボード係は取り込んで送る。 */
 @Mixin(value = KeyboardHandler.class, priority = 100)
 public abstract class InputKeyboardHandlerMixin {
 	@Inject(method = "keyPress(JILnet/minecraft/client/input/KeyEvent;)V", at = @At("HEAD"), cancellable = true)
 	private void trio$captureKey(long window, int action, KeyEvent event, CallbackInfo ci) {
 		if (amaguri.trio.viewer.client.ViewerInject.injecting || !LocalBlock.blocking()) return;
 		int key = event.key();
+		// 自分のチャットを開くキー（マウス係: チャット/コマンドキー、キーボード係: 視点主が画面を開いていないときの Enter）
+		if (!InputCapture.isKeyHeld(key) && LocalBlock.tryReserveChat(event, action)) { ci.cancel(); return; }
 		if (LocalBlock.isKeyboard()) {
 			boolean forwardedHeld = action == GLFW.GLFW_RELEASE && InputCapture.isKeyHeld(key);
 			if (LocalBlock.keyPassesLocally(key) && !forwardedHeld) return;

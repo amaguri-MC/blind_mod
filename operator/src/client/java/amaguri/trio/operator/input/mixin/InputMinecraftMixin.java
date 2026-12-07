@@ -13,5 +13,6 @@ public abstract class InputMinecraftMixin {
 	@Inject(method = "runTick(Z)V", at = @At("TAIL"))
 	private void trio$frame(boolean advance, CallbackInfo ci) {
 		InputCapture.frame();
+		amaguri.trio.operator.input.LocalBlock.openPendingChat();
 	}
 }
