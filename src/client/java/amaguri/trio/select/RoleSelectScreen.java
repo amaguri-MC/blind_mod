@@ -6,9 +6,11 @@ import amaguri.trio.common.TrioNet.SelectRolePayload;
 import amaguri.trio.common.TrioNet.StatusPayload;
 import amaguri.trio.operator.OperatorState;
 import com.mojang.blaze3d.platform.InputConstants;
+import amaguri.trio.client.BlindConfig;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
@@ -25,7 +27,8 @@ public final class RoleSelectScreen extends Screen {
 	private static final Role[] ROLES = { Role.VIEWER, Role.MOUSE, Role.KEYBOARD };
 	private static final String[] DESC = {
 			"見えるけど動かせない", "見えないけどマウスで操作", "見えないけどキーで操作" };
-	private static final int BTN_W = 200, BTN_H = 20, STEP = 24;
+	private static final int BTN_W = 200, BTN_H = 20;
+	private int STEP = 24, GAP = 8;
 
 	private final Button[] roleBtns = new Button[3];
 	private Button noneBtn;
@@ -42,7 +45,11 @@ public final class RoleSelectScreen extends Screen {
 
 	@Override
 	protected void init() {
-		top = Math.max(40, this.height / 2 - 70);
+		boolean compact = this.height < 230;
+		STEP = compact ? 21 : 24;
+		GAP = compact ? 4 : 8;
+		int need = 3 * STEP + GAP + 2 * STEP + GAP + BTN_H;
+		top = Math.max(compact ? 28 : 36, Math.min(this.height / 2 - need / 2 + 6, this.height - 22 - need));
 		int x = (this.width - BTN_W) / 2;
 		for (int i = 0; i < 3; i++) {
 			final int idx = i;
@@ -51,13 +58,54 @@ public final class RoleSelectScreen extends Screen {
 					.tooltip(Tooltip.create(Component.literal(DESC[i])))
 					.build());
 		}
-		int by = top + 3 * STEP + 12;
+		int sy = top + 3 * STEP + GAP;
+		addRenderableWidget(new SensSlider(x, sy, "マウス係の視点の感度", BlindConfig.viewSens, true,
+				"視点主の視点を回す速さ（マウス係のとき）"));
+		addRenderableWidget(new SensSlider(x, sy + STEP, "マウス係のカーソルの感度", BlindConfig.cursorSens, false,
+				"視点主がクラフト画面などを開いているときのカーソルの速さ（マウス係のとき）"));
+		int by = sy + 2 * STEP + GAP;
 		int half = (BTN_W - 4) / 2;
 		noneBtn = addRenderableWidget(Button.builder(Component.literal("役割なし"), b -> choose(-1))
 				.bounds(x, by, half, BTN_H).build());
 		addRenderableWidget(Button.builder(Component.literal("閉じる"), b -> onClose())
 				.bounds(x + half + 4, by, half, BTN_H).build());
 		refresh();
+	}
+
+	@Override
+	public void removed() {
+		BlindConfig.save();
+		super.removed();
+	}
+
+	/** 感度スライダー（5%〜200%、5%刻み）。 */
+	private static final class SensSlider extends AbstractSliderButton {
+		private final String label;
+		private final boolean view;
+
+		SensSlider(int x, int y, String label, double sens, boolean view, String tip) {
+			super(x, y, BTN_W, BTN_H, Component.empty(), (BlindConfig.clamp(sens) - BlindConfig.MIN) / (BlindConfig.MAX - BlindConfig.MIN));
+			this.label = label;
+			this.view = view;
+			setTooltip(Tooltip.create(Component.literal(tip)));
+			updateMessage();
+		}
+
+		private double sens() {
+			double raw = BlindConfig.MIN + this.value * (BlindConfig.MAX - BlindConfig.MIN);
+			return BlindConfig.clamp(Math.round(raw * 20.0) / 20.0);
+		}
+
+		@Override protected void updateMessage() {
+			if (label == null) return; // super コンストラクタから呼ばれる場合
+			setMessage(Component.literal(label + ": " + Math.round(sens() * 100) + "%"));
+		}
+
+		@Override protected void applyValue() {
+			double v = sens();
+			this.value = (v - BlindConfig.MIN) / (BlindConfig.MAX - BlindConfig.MIN);
+			if (view) BlindConfig.viewSens = v; else BlindConfig.cursorSens = v;
+		}
 	}
 
 	// ---- 状態 ----

@@ -11,6 +11,7 @@ import net.fabricmc.api.ClientModInitializer;
 /** クライアントの入口（司令塔所有）。全役の処理を登録し、それぞれ「今の役」で動くかを判定する。 */
 public class BlindClient implements ClientModInitializer {
 	@Override public void onInitializeClient() {
+		BlindConfig.load();             // 独自設定（マウス係の感度）
 		OperatorClient.init();          // Status の受信（今の役）・操作役の画面と入力の共通部
 		new ViewerClient().onInitializeClient(); // 担当A（今の役が VIEWER のときだけ動く）
 		MouseClient.init();             // 担当C（今の役が MOUSE のときだけ動く）

@@ -116,7 +116,11 @@ public final class InputCapture {
 				int[] e = buttonEvents.get(i);
 				b[i] = e[0]; a[i] = e[1]; m[i] = e[2];
 			}
-			ClientPlayNetworking.send(new TrioNet.MouseInputPayload((float) dx, (float) dy, b, a, m,
+			// 独自の感度: 視点主が画面を開いていればカーソル用、なければ視点用の倍率を掛けて送る
+			var st = OperatorState.status;
+			double mul = (st != null && st.viewerScreenOpen()) ? amaguri.trio.client.BlindConfig.cursorSens
+					: amaguri.trio.client.BlindConfig.viewSens;
+			ClientPlayNetworking.send(new TrioNet.MouseInputPayload((float) (dx * mul), (float) (dy * mul), b, a, m,
 					(float) scrollX, (float) scrollY));
 			clearMouse();
 			lastSend = now;
