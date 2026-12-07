@@ -29,7 +29,7 @@ public final class TrioNet {
 	/** StatusPayload.mode: 当てっこモード（/guess）。演者は全操作でき、観察者は真っ暗な空間で演者の動きだけを見る。 */
 	public static final int MODE_GUESS = 1;
 	/** 視点主をやめてから、また視点主を選べるまでの時間（秒）。 */
-	public static final int VIEWER_COOLDOWN_SEC = 600;
+	public static final int VIEWER_COOLDOWN_SEC = 0; // 2026-12-07 ユーザー要望でクールダウン無し（戻すなら 600）
 
 	private static <T extends CustomPacketPayload> CustomPacketPayload.Type<T> typeOf(String path) {
 		return new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(NS, path));

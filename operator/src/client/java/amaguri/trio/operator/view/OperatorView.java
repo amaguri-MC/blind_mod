@@ -33,6 +33,31 @@ public final class OperatorView {
 
 	public interface CameraSetter { void set(Vec3 pos, float yaw, float pitch); }
 
+	// ---- リプレイ中の回り込みカメラ（観察者がマウスで角度、ホイールで距離を変える） ----
+	private static boolean orbiting = false;
+	private static float orbitYaw = 0f, orbitPitch = PITCH;
+	private static double orbitDist = HEIGHT / Math.sin(Math.toRadians(PITCH));
+
+	/** 観察者がリプレイを見ている最中か（マウスで角度を変えられる）。 */
+	public static boolean orbitEnabled() {
+		return OperatorState.active() && OperatorState.isWatcher() && OperatorState.focusOverride != null;
+	}
+
+	/** マウス移動量（MouseHandler の accumulatedDX/DY）を角度に足す。 */
+	public static void addOrbit(double dx, double dy) {
+		if (!orbitEnabled()) return;
+		double s = Minecraft.getInstance().options.sensitivity().get() * 0.6 + 0.2;
+		double k = s * s * s * 8.0 * 0.15;
+		orbitYaw += (float) (dx * k);
+		orbitPitch = Mth.clamp(orbitPitch + (float) (dy * k), -10f, 89f);
+	}
+
+	/** ホイールで距離を変える（上=近づく）。 */
+	public static void addZoom(double wheel) {
+		if (!orbitEnabled()) return;
+		orbitDist = Mth.clamp(orbitDist - wheel * 0.8, 2.0, 24.0);
+	}
+
 	public static void init() {
 		// バニラ HUD は active() のときだけ描かない（役なし・視点主のときは元のまま）。チャットだけ残す。
 		Identifier[] vanilla = {
@@ -78,6 +103,21 @@ public final class OperatorView {
 		lastNanos = now;
 		if (!hasYaw) { smoothYaw = targetYaw; hasYaw = true; }
 		else smoothYaw += Mth.wrapDegrees(targetYaw - smoothYaw) * (float) (1.0 - Math.exp(-dt * 8.0));
+
+		if (orbitEnabled()) {
+			// リプレイ中: 観察者のマウスで回り込む（開始時は今の見下ろしの角度から）
+			if (!orbiting) {
+				orbiting = true;
+				orbitYaw = smoothYaw; orbitPitch = PITCH;
+				orbitDist = HEIGHT / Math.sin(Math.toRadians(PITCH));
+			}
+			double oy = Math.toRadians(orbitYaw), op = Math.toRadians(orbitPitch);
+			double ox = -Math.sin(oy) * Math.cos(op), oyv = -Math.sin(op), oz = Math.cos(oy) * Math.cos(op);
+			setter.set(new Vec3(focus.x - ox * orbitDist, focus.y - oyv * orbitDist, focus.z - oz * orbitDist),
+					orbitYaw, orbitPitch);
+			return;
+		}
+		orbiting = false;
 
 		double yaw = Math.toRadians(smoothYaw), pitch = Math.toRadians(PITCH);
 		// MC の向きベクトル。カメラは注視点から前方ベクトルの逆へ下がる＝高さ HEIGHT・少し後ろ

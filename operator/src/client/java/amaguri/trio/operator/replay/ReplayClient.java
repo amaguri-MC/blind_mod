@@ -225,7 +225,7 @@ public final class ReplayClient {
 		double total = r == null ? 0.0 : r.frames().size() / 20.0;
 		if (playing() && r != null) {
 			double cur = Math.min(total, Math.max(0, playTick) / 20.0);
-			lines.add(String.format(Locale.ROOT, "▶ リプレイ %.1f / %.1f 秒", cur, total));
+			lines.add(String.format(Locale.ROOT, "▶ リプレイ %.1f / %.1f 秒　マウスで角度・ホイールで距離", cur, total));
 		} else {
 			if (r != null && !r.frames().isEmpty())
 				lines.add(String.format(Locale.ROOT, "R でリプレイ（%.1f 秒）", total));

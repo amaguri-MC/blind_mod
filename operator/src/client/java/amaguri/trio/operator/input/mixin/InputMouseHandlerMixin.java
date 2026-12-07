@@ -20,6 +20,7 @@ public abstract class InputMouseHandlerMixin {
 	private void trio$captureTurn(double d, CallbackInfo ci) {
 		if (amaguri.trio.viewer.client.ViewerInject.injecting || !LocalBlock.blocking()) return;
 		if (LocalBlock.isMouse()) InputCapture.addMouseMove(this.accumulatedDX, this.accumulatedDY);
+		amaguri.trio.operator.view.OperatorView.addOrbit(this.accumulatedDX, this.accumulatedDY); // 観察者のリプレイ中だけ効く
 		this.accumulatedDX = 0.0;
 		this.accumulatedDY = 0.0;
 		ci.cancel();
@@ -36,6 +37,7 @@ public abstract class InputMouseHandlerMixin {
 	private void trio$captureScroll(long window, double xo, double yo, CallbackInfo ci) {
 		if (amaguri.trio.viewer.client.ViewerInject.injecting || !LocalBlock.blocking()) return;
 		if (LocalBlock.isMouse()) InputCapture.addScroll(xo, yo);
+		amaguri.trio.operator.view.OperatorView.addZoom(yo); // 観察者のリプレイ中だけ効く
 		ci.cancel();
 	}
 }
