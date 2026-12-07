@@ -1,11 +1,13 @@
 package amaguri.trio.select;
 
 import amaguri.trio.common.Role;
+import amaguri.trio.common.TrioNet;
 import amaguri.trio.common.TrioNet.SelectRolePayload;
 import amaguri.trio.common.TrioNet.StatusPayload;
 import amaguri.trio.operator.OperatorState;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
@@ -73,7 +75,7 @@ public final class RoleSelectScreen extends Screen {
 
 	/** 0=選べる 1=選択中 2=他人が使用中 3=クールダウン中 */
 	private int stateOf(StatusPayload s, int i) {
-		if (s.yourRole() == ROLES[i].id) return 1;
+		if (s.has(ROLES[i])) return 1;
 		if (!nameOf(s, i).isEmpty()) return 2;
 		if (i == 0 && cooldownLeft(s) > 0) return 3;
 		return 0;
@@ -93,18 +95,26 @@ public final class RoleSelectScreen extends Screen {
 				continue;
 			}
 			int st = stateOf(s, i);
+			boolean shift = Minecraft.getInstance().hasShiftDown();
+			boolean full = s.roles().size() >= TrioNet.MAX_ROLES_PER_PLAYER;
 			String label;
+			boolean act = st == 0 || st == 1;
 			switch (st) {
-				case 1 -> label = name + " - あなた（選択中）";
+				case 1 -> label = name + " - あなた（選択中）" + (shift ? "（Shift: 外す）" : "");
 				case 2 -> label = name + " - " + nameOf(s, i);
 				case 3 -> {
 					int left = cooldownLeft(s);
 					label = name + " - あと " + (left / 60) + ":" + String.format("%02d", left % 60);
 				}
-				default -> label = name + " - 空き";
+				default -> {
+					label = name + " - 空き";
+					if (shift) {
+						if (full) act = false; else label = "＋追加 " + name + " - 空き";
+					}
+				}
 			}
 			b.setMessage(Component.literal(label));
-			b.active = st == 0 || st == 1;
+			b.active = act;
 		}
 		if (noneBtn != null) noneBtn.active = s != null;
 	}
@@ -113,11 +123,15 @@ public final class RoleSelectScreen extends Screen {
 		StatusPayload s = OperatorState.status;
 		if (s == null) return;
 		int st = stateOf(s, i);
-		if (st == 0 || st == 1) choose(ROLES[i].id);
+		boolean add = Minecraft.getInstance().hasShiftDown();
+		if (add && st == 0 && s.roles().size() >= TrioNet.MAX_ROLES_PER_PLAYER) return;
+		if (st == 0 || st == 1) choose(ROLES[i].id, add);
 	}
 
-	private void choose(int roleId) {
-		ClientPlayNetworking.send(new SelectRolePayload(roleId));
+	private void choose(int roleId) { choose(roleId, false); }
+
+	private void choose(int roleId, boolean add) {
+		ClientPlayNetworking.send(new SelectRolePayload(roleId, add));
 		onClose();
 	}
 
@@ -154,6 +168,6 @@ public final class RoleSelectScreen extends Screen {
 		if (OperatorState.status == null) {
 			g.centeredText(this.font, "サーバーの情報を待っています…", this.width / 2, top - 14, 0xFFFFFF55);
 		}
-		g.centeredText(this.font, "1 / 2 / 3 キーでも選べます", this.width / 2, this.height - 16, 0xFF808080);
+		g.centeredText(this.font, "1/2/3キーでも選べます　Shift+クリックで2つ目を追加（テスト用）", this.width / 2, this.height - 16, 0xFF808080);
 	}
 }

@@ -6,7 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 
 /**
- * クライアントの共有状態（司令塔所有）。今の役はサーバーの StatusPayload.yourRole だけで決まり、
+ * クライアントの共有状態（司令塔所有）。今の役はサーバーの StatusPayload.yourRoles だけで決まり（テストプレイでは2つ持てる）、
  * /blind の選択画面でいつでも変わる。全ての処理は毎回 role() / is*() で判定すること（起動時に決め打ちしない）。
  */
 public final class OperatorState {
@@ -15,16 +15,28 @@ public final class OperatorState {
 	/** サーバーから届いた最新の状況。未受信・切断後は null。 */
 	public static volatile StatusPayload status;
 
-	/** 今の自分の役。役なし・未受信は null。 */
+	/** 今の自分の代表の役（VIEWER > MOUSE > KEYBOARD > WATCHER）。役なし・未受信は null。判定には has()/is*() を使う。 */
 	public static Role role() {
 		StatusPayload s = status;
 		return s == null ? null : s.role();
 	}
 
-	public static boolean isViewer() { return role() == Role.VIEWER; }
-	public static boolean isMouse() { return role() == Role.MOUSE; }
-	public static boolean isKeyboard() { return role() == Role.KEYBOARD; }
-	public static boolean isWatcher() { return role() == Role.WATCHER; }
+	/** その役を持っているか（2つ持ちもある）。 */
+	public static boolean has(Role r) {
+		StatusPayload s = status;
+		return s != null && s.has(r);
+	}
+
+	/** 表示用「視点主＋マウス係」等。 */
+	public static String rolesLabel() {
+		StatusPayload s = status;
+		return s == null ? "-" : s.rolesLabel();
+	}
+
+	public static boolean isViewer() { return has(Role.VIEWER); }
+	public static boolean isMouse() { return has(Role.MOUSE); }
+	public static boolean isKeyboard() { return has(Role.KEYBOARD); }
+	public static boolean isWatcher() { return has(Role.WATCHER); }
 
 	/** 当てっこモード中か。 */
 	public static boolean guessMode() {
@@ -41,11 +53,14 @@ public final class OperatorState {
 	/** 互換用: 今の役（旧名）。 */
 	public static Role myRole() { return role(); }
 
-	/** ワールドに入っていて、真っ暗な見下ろし画面を出すべきか（MOUSE / KEYBOARD / WATCHER）。 */
+	/**
+	 * ワールドに入っていて、真っ暗な見下ろし画面を出すべきか（MOUSE / KEYBOARD / WATCHER を持ち、VIEWER を持たない）。
+	 * 視点主＋操作役の2つ持ちは視点主の画面（ふつうの画面）になる。
+	 */
 	public static boolean active() {
 		Minecraft mc = Minecraft.getInstance();
-		Role r = role();
-		return (r == Role.MOUSE || r == Role.KEYBOARD || r == Role.WATCHER) && mc.level != null && mc.player != null;
+		if (isViewer()) return false;
+		return (isMouse() || isKeyboard() || isWatcher()) && mc.level != null && mc.player != null;
 	}
 
 	/** 真っ暗画面中で、ローカルな Screen が開いていない＝自分の観戦者キャラを動かさないよう入力を止めるべきか（観察者も含む）。 */
@@ -55,8 +70,7 @@ public final class OperatorState {
 
 	/** 操作役（MOUSE/KEYBOARD）で blocking() ＝入力を視点主へ送ってよい状態か。観察者は送らない。 */
 	public static boolean capturing() {
-		Role r = role();
-		return blocking() && (r == Role.MOUSE || r == Role.KEYBOARD);
+		return blocking() && (isMouse() || isKeyboard());
 	}
 
 	/**

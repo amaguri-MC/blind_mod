@@ -17,17 +17,20 @@ public abstract class ViewerKeyboardHandlerMixin {
 	@Inject(method = "keyPress(JILnet/minecraft/client/input/KeyEvent;)V", at = @At("HEAD"), cancellable = true)
 	private void trio$viewerBlockKey(long window, int action, KeyEvent event, CallbackInfo ci) {
 		if (ViewerInject.injecting) return;
-		if (event.key() == 256) ViewerClient.onRealEscape(action);
-		if (ViewerClient.locked()) ci.cancel();
+		if (event.key() == 256) {
+			ViewerClient.onRealEscape(action); // 検出だけ。ESC は常にバニラへ通す
+			return;
+		}
+		if (ViewerClient.tryChatKey(event, action) || ViewerClient.lockedKeyboard()) ci.cancel();
 	}
 
 	@Inject(method = "charTyped(JLnet/minecraft/client/input/CharacterEvent;)V", at = @At("HEAD"), cancellable = true)
 	private void trio$viewerBlockChar(long window, CharacterEvent event, CallbackInfo ci) {
-		if (!ViewerInject.injecting && ViewerClient.locked()) ci.cancel();
+		if (!ViewerInject.injecting && ViewerClient.lockedKeyboard()) ci.cancel();
 	}
 
 	@Inject(method = "preeditCallback(JLnet/minecraft/client/input/PreeditEvent;)V", at = @At("HEAD"), cancellable = true)
 	private void trio$viewerBlockPreedit(long window, PreeditEvent event, CallbackInfo ci) {
-		if (!ViewerInject.injecting && ViewerClient.locked()) ci.cancel();
+		if (!ViewerInject.injecting && ViewerClient.lockedKeyboard()) ci.cancel();
 	}
 }

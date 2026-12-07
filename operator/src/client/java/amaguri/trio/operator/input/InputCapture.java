@@ -19,7 +19,8 @@ public final class InputCapture {
 	private static final long MIN_INTERVAL_NANOS = 1_000_000_000L / 60L;
 	private static long lastSend = 0L;
 	private static boolean wasCapturing = false;
-	private static Role prevRole = null;
+	/** 前フレームの操作役ビット（bit0=MOUSE, bit1=KEYBOARD）。2つ持ちでは両方立つ。 */
+	private static int prevMask = 0;
 
 	// マウス
 	private static double dx, dy, scrollX, scrollY;
@@ -77,17 +78,19 @@ public final class InputCapture {
 
 	public static void frame() {
 		Minecraft mc = Minecraft.getInstance();
-		Role role = OperatorState.role();
+		int mask = (OperatorState.isMouse() ? 1 : 0) | (OperatorState.isKeyboard() ? 2 : 0);
 		boolean capturing = OperatorState.capturing();
 
 		// 役が変わった: 前の役の押しっぱなしを離して送ってから止める
-		if (role != prevRole) {
+		if (mask != prevMask) {
 			if (hasHeld()) {
 				releaseAllHeld();
-				send(prevRole, System.nanoTime());
+				long t = System.nanoTime();
+				if ((prevMask & 1) != 0) send(Role.MOUSE, t);
+				if ((prevMask & 2) != 0) send(Role.KEYBOARD, t);
 			}
 			reset();
-			prevRole = role;
+			prevMask = mask;
 			return;
 		}
 
@@ -96,10 +99,11 @@ public final class InputCapture {
 		if (capturing && !wasCapturing) KeyMapping.releaseAll(); // ローカルのキー状態を残さない
 		wasCapturing = capturing;
 
-		if (role != Role.MOUSE && role != Role.KEYBOARD) return;
+		if (mask == 0) return;
 		long now = System.nanoTime();
 		if (now - lastSend < MIN_INTERVAL_NANOS) return;
-		send(role, now);
+		if ((mask & 1) != 0) send(Role.MOUSE, now);
+		if ((mask & 2) != 0) send(Role.KEYBOARD, now);
 	}
 
 	private static void send(Role role, long now) {

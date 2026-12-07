@@ -179,7 +179,7 @@ public final class Relay {
 		ServerPlayNetworking.registerGlobalReceiver(SelectRolePayload.TYPE, (payload, ctx) -> {
 			ServerPlayer p = ctx.player();
 			MinecraftServer server = ctx.server();
-			server.execute(() -> onSelect(server, p, payload.role()));
+			server.execute(() -> onSelect(server, p, payload.role(), payload.add()));
 		});
 
 		ServerPlayNetworking.registerGlobalReceiver(ViewerStatePayload.TYPE, (payload, ctx) -> {
@@ -199,6 +199,7 @@ public final class Relay {
 			MinecraftServer server = ctx.server();
 			server.execute(() -> {
 				if (!p.getUUID().equals(holders.get(Role.MOUSE))) return;
+				if (p.getUUID().equals(holders.get(Role.VIEWER))) return; // 視点主本人の分は転送しない
 				if (!allow(p.getUUID())) return;
 				forwardToViewer(server, payload, MouseInputPayload.TYPE);
 			});
@@ -209,6 +210,7 @@ public final class Relay {
 			MinecraftServer server = ctx.server();
 			server.execute(() -> {
 				if (!p.getUUID().equals(holders.get(Role.KEYBOARD))) return;
+				if (p.getUUID().equals(holders.get(Role.VIEWER))) return; // 視点主本人の分は転送しない
 				if (!allow(p.getUUID())) return;
 				forwardToViewer(server, payload, KeyInputPayload.TYPE);
 			});
@@ -221,10 +223,10 @@ public final class Relay {
 				stopGuess(server);
 				return;
 			}
-			Role hadRole = roleOf(id);
-			boolean had = hadRole != null;
+			Set<Role> hadRoles = rolesOf(id);
+			boolean had = !hadRoles.isEmpty();
 			watchers.remove(id);
-			if (hadRole == Role.VIEWER) viewerQuit.put(id, System.nanoTime());
+			if (hadRoles.contains(Role.VIEWER)) viewerQuit.put(id, System.nanoTime());
 			holders.values().removeIf(id::equals);
 			if (!id.equals(holders.get(Role.VIEWER))) {
 				// 視点主が抜けたら画面状態は消す
@@ -274,10 +276,18 @@ public final class Relay {
 
 	// ---- 役割 ----
 
-	private static Role roleOf(UUID id) {
-		if (watchers.contains(id)) return Role.WATCHER;
-		for (Map.Entry<Role, UUID> e : holders.entrySet()) if (e.getValue().equals(id)) return e.getKey();
-		return null;
+	/** そのプレイヤーが持つ役（Role の宣言順）。 */
+	private static Set<Role> rolesOf(UUID id) {
+		Set<Role> r = java.util.EnumSet.noneOf(Role.class);
+		if (watchers.contains(id)) r.add(Role.WATCHER);
+		for (Map.Entry<Role, UUID> e : holders.entrySet()) if (e.getValue().equals(id)) r.add(e.getKey());
+		return r;
+	}
+
+	private static String label(Set<Role> roles) {
+		StringBuilder sb = new StringBuilder();
+		for (Role r : roles) { if (sb.length() > 0) sb.append("＋"); sb.append(r.jaName); }
+		return sb.toString();
 	}
 
 	private static int cooldownSec(UUID id) {
@@ -288,9 +298,8 @@ public final class Relay {
 		return (int) remain;
 	}
 
-	private static boolean isOperator(Role r) { return r == Role.MOUSE || r == Role.KEYBOARD; }
-
-	private static void onSelect(MinecraftServer server, ServerPlayer p, int roleId) {
+	/** ロールの追加・変更。add=false: その役だけにする。add=true: 持っていれば外し、無ければ追加（最大 MAX_ROLES_PER_PLAYER）。role=-1: 全部外す。 */
+	private static void onSelect(MinecraftServer server, ServerPlayer p, int roleId, boolean add) {
 		if (guessMode) {
 			p.sendSystemMessage(Component.literal(GUESS_MSG));
 			return;
@@ -298,57 +307,84 @@ public final class Relay {
 		Role want = null;
 		if (roleId != -1) {
 			want = Role.byId(roleId);
-			if (want == null) return;
+			if (want == null || want == Role.WATCHER) return;
 		}
 		UUID id = p.getUUID();
-		Role current = roleOf(id);
-		if (current == want) return; // 選び直しは何もしない
-
-		if (want == Role.VIEWER) {
-			int cd = cooldownSec(id);
-			if (cd > 0) {
-				p.sendSystemMessage(Component.literal("視点主はあと " + (cd / 60) + "分" + (cd % 60) + "秒 選べません"));
-				return;
+		Set<Role> cur = rolesOf(id);
+		Set<Role> next = java.util.EnumSet.noneOf(Role.class);
+		if (want != null) {
+			if (!add) {
+				next.add(want);
+			} else {
+				next.addAll(cur);
+				if (cur.contains(want)) {
+					next.remove(want);
+				} else {
+					if (cur.size() >= TrioNet.MAX_ROLES_PER_PLAYER) {
+						p.sendSystemMessage(Component.literal("役は同時に " + TrioNet.MAX_ROLES_PER_PLAYER
+								+ " つまでです。先にどれかを外してください"));
+						return;
+					}
+					next.add(want);
+				}
 			}
 		}
+		if (next.equals(cur)) return; // 選び直しは何もしない
 
-		if (want != null) {
-			UUID holder = holders.get(want);
+		// 新しく持つ役の確認（クールダウン・埋まり）。1つでも断られたら何も変えない
+		for (Role r : next) {
+			if (cur.contains(r)) continue;
+			if (r == Role.VIEWER) {
+				int cd = cooldownSec(id);
+				if (cd > 0) {
+					p.sendSystemMessage(Component.literal("視点主はあと " + (cd / 60) + "分" + (cd % 60) + "秒 選べません"));
+					return;
+				}
+			}
+			UUID holder = holders.get(r);
 			if (holder != null && !holder.equals(id)) {
 				ServerPlayer other = server.getPlayerList().getPlayer(holder);
 				if (other != null) {
-					p.sendSystemMessage(Component.literal(want.jaName + "は既に " + other.getPlainTextName()
+					p.sendSystemMessage(Component.literal(r.jaName + "は既に " + other.getPlainTextName()
 							+ " さんが担当しています。別の役を選ぶか、相手が役を外れるのを待ってください"));
 					return;
 				}
-				holders.remove(want); // オフラインの古い登録
+				holders.remove(r); // オフラインの古い登録
 			}
 		}
 
-		holders.values().removeIf(id::equals);
-		if (current == Role.VIEWER) {
-			viewerScreenOpen = false;
-			viewerQuit.put(id, System.nanoTime());
-		}
-
-		if (want != null) holders.put(want, id);
-
-		if (isOperator(want)) {
-			if (!isOperator(current)) {
-				savedModes.put(id, p.gameMode.getGameModeForPlayer());
+		for (Role r : cur) {
+			if (next.contains(r)) continue;
+			holders.remove(r);
+			if (r == Role.VIEWER) {
+				viewerScreenOpen = false;
+				viewerQuit.put(id, System.nanoTime());
 			}
-			if (!p.isSpectator()) p.setGameMode(GameType.SPECTATOR);
-		} else if (isOperator(current)) {
-			restoreMode(p);
 		}
+		for (Role r : next) holders.put(r, id);
 
-		if (want != null) {
-			p.sendSystemMessage(Component.literal("役割を「" + want.jaName + "」にしました"));
-		} else {
+		refreshMode(p);
+
+		if (next.isEmpty()) {
 			p.sendSystemMessage(Component.literal("役割を外しました"));
+		} else {
+			p.sendSystemMessage(Component.literal("役割: " + label(next)));
 		}
 		syncOperators(server);
 		broadcastStatus(server);
+	}
+
+	/** 操作役を持ち、かつ視点主を持たない人だけ観戦モードにする。それ以外は元のゲームモードへ戻す。 */
+	private static void refreshMode(ServerPlayer p) {
+		UUID id = p.getUUID();
+		boolean spectate = id.equals(holders.get(Role.MOUSE)) || id.equals(holders.get(Role.KEYBOARD));
+		if (id.equals(holders.get(Role.VIEWER))) spectate = false;
+		if (spectate) {
+			savedModes.putIfAbsent(id, p.gameMode.getGameModeForPlayer());
+			if (!p.isSpectator()) p.setGameMode(GameType.SPECTATOR);
+		} else {
+			restoreMode(p);
+		}
 	}
 
 	/** 操作役でなくなる人: カメラを自分へ戻し、覚えたゲームモード（無ければ SURVIVAL）へ戻す。 */
@@ -491,9 +527,10 @@ public final class Relay {
 		if (guessMode) {
 			ops.addAll(watchers);
 		} else {
+			UUID vid = holders.get(Role.VIEWER);
 			for (Role r : new Role[] {Role.MOUSE, Role.KEYBOARD}) {
 				UUID u = holders.get(r);
-				if (u != null) ops.add(u);
+				if (u != null && !u.equals(vid) && !ops.contains(u)) ops.add(u);
 			}
 		}
 		for (UUID id : ops) {
@@ -546,11 +583,12 @@ public final class Relay {
 
 	private static void sendStatus(MinecraftServer server, ServerPlayer to) {
 		if (!ServerPlayNetworking.canSend(to, StatusPayload.TYPE)) return;
-		Role mine = roleOf(to.getUUID());
+		int mask = 0;
+		for (Role r : rolesOf(to.getUUID())) mask |= 1 << r.id;
 		ServerPlayer viewer = onlineViewer(server);
 		int viewerId = (viewer != null && viewer.level() == to.level()) ? viewer.getId() : -1;
 		boolean screen = viewer != null && viewerScreenOpen;
-		ServerPlayNetworking.send(to, new StatusPayload(mine == null ? -1 : mine.id, viewerId,
+		ServerPlayNetworking.send(to, new StatusPayload(mask, viewerId,
 				nameOf(server, Role.VIEWER), nameOf(server, Role.MOUSE), nameOf(server, Role.KEYBOARD), screen, cooldownSec(to.getUUID()),
 				guessMode ? TrioNet.MODE_GUESS : TrioNet.MODE_TRIO, !guessMode || showItems,
 				guessMode && recording,

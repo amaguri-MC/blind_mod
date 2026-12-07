@@ -35,13 +35,22 @@ public final class TrioNet {
 		return new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(NS, path));
 	}
 
-	/** C2S 役割選択画面で選んだ役。role は Role.id、-1 = 役割なし。サーバーが空き・クールダウンを確かめて決める（だめなら断る）。 */
-	public record SelectRolePayload(int role) implements CustomPacketPayload {
+	/**
+	 * C2S 役割選択画面での操作。role は Role.id、-1 = 役割なし（全部外す）。サーバーが空き・クールダウン・上限を確かめて決める（だめなら断る）。
+	 * add=false: その役「だけ」にする（持っている他の役は外す）。ふつうのクリック。
+	 * add=true : テストプレイ用。その役を持っていなければ追加（1人 MAX_ROLES_PER_PLAYER まで）、持っていれば外す。Shift+クリック。
+	 * 3人分業モードの VIEWER / MOUSE / KEYBOARD のみ。当てっこモード中は断る。
+	 */
+	public record SelectRolePayload(int role, boolean add) implements CustomPacketPayload {
 		public static final Type<SelectRolePayload> TYPE = typeOf("select_role");
 		public static final StreamCodec<RegistryFriendlyByteBuf, SelectRolePayload> CODEC = StreamCodec.of(
-				(b, p) -> b.writeVarInt(p.role), b -> new SelectRolePayload(b.readVarInt()));
+				(b, p) -> { b.writeVarInt(p.role); b.writeBoolean(p.add); },
+				b -> new SelectRolePayload(b.readVarInt(), b.readBoolean()));
 		@Override public Type<SelectRolePayload> type() { return TYPE; }
 	}
+
+	/** テストプレイ用: 1人が同時に持てる役の数。 */
+	public static final int MAX_ROLES_PER_PLAYER = 2;
 
 	/** S2C コマンド /blind を打った本人へ。役割選択画面を開かせる（中身は直後の StatusPayload を使う）。 */
 	public record OpenSelectPayload() implements CustomPacketPayload {
@@ -101,7 +110,8 @@ public final class TrioNet {
 
 	/**
 	 * S2C 3人の状況。サーバーが変化時と20tickごとに、MODを入れている全プレイヤー（ServerPlayNetworking.canSend で判定）へ送る。
-	 * yourRole: 受け手自身の役（Role.id、-1 = なし）。クライアントの「今の役」はこれだけで決まる。
+	 * yourRoles: 受け手自身の役のビット集合（bit = 1 << Role.id、0 = なし）。テストプレイでは2つ持てる
+	 *   （例: 視点主＋マウス係＝自分の画面を見ながら自分のマウスで操作し、キーボードだけ他人）。クライアントの「今の役」はこれだけで決まる。
 	 * viewerEntityId: 視点主のプレイヤー実体ID（受け手と同じディメンションにいないとき・不在は -1）。
 	 * *Name: 各役のプレイヤー名（不在は ""）。
 	 * viewerScreenOpen: 視点主が Screen を開いているか（キーボード係の ESC の扱いに使う）。
@@ -112,13 +122,13 @@ public final class TrioNet {
 	 * showItems: 当てっこモードで観察者に演者の持ち物（手に持った物）を見せるか。3人分業モードでは常に true。
 	 * recording: 当てっこモードで演者の動きを録画中か。replayTicks: 今ある録画の長さ（tick、無ければ 0）。
 	 */
-	public record StatusPayload(int yourRole, int viewerEntityId, String viewerName, String mouseName,
+	public record StatusPayload(int yourRoles, int viewerEntityId, String viewerName, String mouseName,
 			String keyboardName, boolean viewerScreenOpen, int viewerCooldownSec, int mode, boolean showItems,
 			boolean recording, int replayTicks) implements CustomPacketPayload {
 		public static final Type<StatusPayload> TYPE = typeOf("status");
 		public static final StreamCodec<RegistryFriendlyByteBuf, StatusPayload> CODEC = StreamCodec.of(
 				(b, p) -> {
-					b.writeVarInt(p.yourRole); b.writeVarInt(p.viewerEntityId); b.writeUtf(p.viewerName); b.writeUtf(p.mouseName);
+					b.writeVarInt(p.yourRoles); b.writeVarInt(p.viewerEntityId); b.writeUtf(p.viewerName); b.writeUtf(p.mouseName);
 					b.writeUtf(p.keyboardName); b.writeBoolean(p.viewerScreenOpen);
 					b.writeVarInt(p.viewerCooldownSec); b.writeVarInt(p.mode); b.writeBoolean(p.showItems);
 					b.writeBoolean(p.recording); b.writeVarInt(p.replayTicks);
@@ -127,8 +137,24 @@ public final class TrioNet {
 						b.readVarInt(), b.readVarInt(), b.readBoolean(),
 						b.readBoolean(), b.readVarInt()));
 		@Override public Type<StatusPayload> type() { return TYPE; }
-		/** 受け手自身の役（-1 = なし）。 */
-		public Role role() { return Role.byId(yourRole); }
+		/** 受け手がその役を持っているか。 */
+		public boolean has(Role r) { return r != null && (yourRoles & (1 << r.id)) != 0; }
+		/** 受け手の役（Role の宣言順）。 */
+		public java.util.List<Role> roles() {
+			java.util.List<Role> l = new java.util.ArrayList<>();
+			for (Role r : Role.values()) if (has(r)) l.add(r);
+			return l;
+		}
+		/** 代表の役（VIEWER > MOUSE > KEYBOARD > WATCHER の先頭。なしは null）。役の判定には has() を使うこと。 */
+		public Role role() { var l = roles(); return l.isEmpty() ? null : l.get(0); }
+		/** 表示用「マウス係＋キーボード係」。なしは "-"。 */
+		public String rolesLabel() {
+			var l = roles();
+			if (l.isEmpty()) return "-";
+			StringBuilder sb = new StringBuilder();
+			for (Role r : l) { if (sb.length() > 0) sb.append("＋"); sb.append(r.jaName); }
+			return sb.toString();
+		}
 		public boolean mouseOnline() { return !mouseName.isEmpty(); }
 		public boolean keyboardOnline() { return !keyboardName.isEmpty(); }
 	}

@@ -101,7 +101,7 @@ public final class OperatorView {
 		StatusPayload s = OperatorState.status;
 		int gray = 0xFFB8B8B8, white = 0xFFE8E8E8;
 		int x = 4, y = 4;
-		g.text(font, Component.literal("あなた: " + (me == null ? "-" : me.jaName)), x, y, white, false);
+		g.text(font, Component.literal("あなた: " + OperatorState.rolesLabel()), x, y, white, false);
 		y += 10;
 		if (me == Role.WATCHER) {
 			String actor = (s == null || s.viewerName().isEmpty()) ? "未接続" : s.viewerName();
@@ -112,7 +112,7 @@ public final class OperatorView {
 			String viewer = (s == null || s.viewerName().isEmpty()) ? "未接続" : s.viewerName();
 			g.text(font, Component.literal("視点主: " + viewer), x, y, gray, false);
 			y += 10;
-			if (s != null && !OperatorState.guessMode()) {
+			if (s != null && !OperatorState.guessMode() && !(OperatorState.isMouse() && OperatorState.isKeyboard())) {
 				boolean partnerOnline = me == Role.MOUSE ? s.keyboardOnline() : s.mouseOnline();
 				String partnerRole = me == Role.MOUSE ? Role.KEYBOARD.jaName : Role.MOUSE.jaName;
 				String partnerName = me == Role.MOUSE ? s.keyboardName() : s.mouseName();

@@ -26,18 +26,22 @@ public final class LocalBlock {
 	 */
 	private static net.minecraft.client.gui.components.ChatComponent.ChatMethod pendingChat;
 
-	/** keyPress 内から呼ぶ。マウス係: チャット/コマンドキー。キーボード係: 視点主が画面を開いていないときの Enter。開く予約をしたら true。 */
+	/** keyPress 内から呼ぶ。マウス係・観察者: チャット/コマンドキー。キーボード係: 視点主が画面を開いていないときの Enter。開く予約をしたら true。 */
 	public static boolean tryReserveChat(net.minecraft.client.input.KeyEvent event, int action) {
 		var mc = net.minecraft.client.Minecraft.getInstance();
 		int key = event.key();
-		if (isMouse()) {
-			if (mc.options.keyCommand.matches(event)) { if (action == GLFW.GLFW_PRESS) pendingChat = net.minecraft.client.gui.components.ChatComponent.ChatMethod.COMMAND; return true; }
-			if (mc.options.keyChat.matches(event)) { if (action == GLFW.GLFW_PRESS) pendingChat = net.minecraft.client.gui.components.ChatComponent.ChatMethod.MESSAGE; return true; }
+		// キーボード係（2つ持ち含む）: 視点主が画面を開いていないときの Enter
+		if (isKeyboard()) {
+			if (!escapeIsForwarded() && (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER)) {
+				if (action == GLFW.GLFW_PRESS) pendingChat = net.minecraft.client.gui.components.ChatComponent.ChatMethod.MESSAGE;
+				return true;
+			}
 			return false;
 		}
-		if (isKeyboard() && !escapeIsForwarded() && (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER)) {
-			if (action == GLFW.GLFW_PRESS) pendingChat = net.minecraft.client.gui.components.ChatComponent.ChatMethod.MESSAGE;
-			return true;
+		// マウス係・観察者: チャットキー / コマンドキー
+		if (isMouse() || OperatorState.isWatcher()) {
+			if (mc.options.keyCommand.matches(event)) { if (action == GLFW.GLFW_PRESS) pendingChat = net.minecraft.client.gui.components.ChatComponent.ChatMethod.COMMAND; return true; }
+			if (mc.options.keyChat.matches(event)) { if (action == GLFW.GLFW_PRESS) pendingChat = net.minecraft.client.gui.components.ChatComponent.ChatMethod.MESSAGE; return true; }
 		}
 		return false;
 	}

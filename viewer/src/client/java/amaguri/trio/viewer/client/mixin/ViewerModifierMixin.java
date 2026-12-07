@@ -15,7 +15,7 @@ public abstract class ViewerModifierMixin {
 	private static void trio$viewerIsKeyDown(Window window, int key, CallbackInfoReturnable<Boolean> cir) {
 		if (!ViewerClient.viewerActive()) return;
 		boolean r = cir.getReturnValueZ();
-		if (ViewerClient.locked()) r = false;
+		if (ViewerClient.lockedKeyboard()) r = false;
 		if (ViewerClient.isInjectedKeyHeld(key)) r = true;
 		if (r != cir.getReturnValueZ()) cir.setReturnValue(r);
 	}

@@ -20,6 +20,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -42,6 +43,10 @@ public class ViewerClient implements ClientModInitializer {
 	private static boolean unlockedByEscape = false;
 	private static long escDownSince = 0L;
 	private static boolean escToggled = false;
+	/** 視点主が本物の入力（ESC・チャットキー）で開いた画面が続いている間 true。画面が null になったら下ろす。 */
+	private static boolean realScreen = false;
+	/** チャットキーが押された。次の tick の末尾で開く（同じキーの文字入力が入らないように遅らせる）。 */
+	private static ChatComponent.ChatMethod pendingChat = null;
 
 	// 仮想カーソル
 	private static double vx, vy;
@@ -80,16 +85,26 @@ public class ViewerClient implements ClientModInitializer {
 		return s != null && s.getClass().getName().equals(ROLE_SELECT_SCREEN);
 	}
 
-	/** 操作役の誰かがオンラインで、ロックされうる状態（非常口の一時解除は考えない）。 */
+	/** 自分以外の操作役（マウス係・キーボード係）がオンラインで、ロックされうる状態。 */
 	private static boolean lockable() {
 		if (!viewerActive()) return false;
 		StatusPayload s = OperatorState.status;
-		return s != null && (s.mouseOnline() || s.keyboardOnline());
+		if (s == null) return false;
+		return (s.mouseOnline() && !OperatorState.isMouse()) || (s.keyboardOnline() && !OperatorState.isKeyboard());
 	}
 
-	/** 本物の入力を止めるべきか。 */
-	public static boolean locked() {
-		return lockable() && !unlockedByEscape && !roleSelectOpen();
+	private static boolean lockBase() {
+		return lockable() && !unlockedByEscape && !realScreen && !roleSelectOpen();
+	}
+
+	/** 本物のマウスを止めるべきか（自分が MOUSE も持つなら止めない）。 */
+	public static boolean lockedMouse() {
+		return lockBase() && !OperatorState.isMouse();
+	}
+
+	/** 本物のキーボードを止めるべきか（自分が KEYBOARD も持つなら止めない）。 */
+	public static boolean lockedKeyboard() {
+		return lockBase() && !OperatorState.isKeyboard();
 	}
 
 	public static boolean isInjectedKeyHeld(int key) {
@@ -102,11 +117,23 @@ public class ViewerClient implements ClientModInitializer {
 	public static void onRealEscape(int action) {
 		if (!lockable() || roleSelectOpen()) return;
 		if (action == GLFW.GLFW_PRESS) {
+			// ESC は常にバニラへ通す。画面を開く・閉じるので、本物の入力で開いた画面として扱う
+			if (!unlockedByEscape) realScreen = true;
 			if (escDownSince == 0L) { escDownSince = System.nanoTime(); escToggled = false; }
 		} else if (action == GLFW.GLFW_RELEASE) {
 			escDownSince = 0L;
 			escToggled = false;
 		}
+	}
+
+	/** ロック中の本物のチャットキー / コマンドキーなら true（イベントは止め、次の tick の末尾でチャットを開く）。 */
+	public static boolean tryChatKey(KeyEvent event, int action) {
+		if (action != GLFW.GLFW_PRESS || !lockedKeyboard()) return false;
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.gui.screen() != null) return false;
+		if (mc.options.keyChat.matches(event)) { pendingChat = ChatComponent.ChatMethod.MESSAGE; return true; }
+		if (mc.options.keyCommand.matches(event)) { pendingChat = ChatComponent.ChatMethod.COMMAND; return true; }
+		return false;
 	}
 
 	private static void checkEscapeHold() {
@@ -124,6 +151,8 @@ public class ViewerClient implements ClientModInitializer {
 			if (wasViewer) {
 				releaseAll(mc);
 				unlockedByEscape = false;
+				realScreen = false;
+				pendingChat = null;
 				escDownSince = 0L;
 				vInit = false;
 			}
@@ -139,6 +168,15 @@ public class ViewerClient implements ClientModInitializer {
 		wasViewer = true;
 
 		checkEscapeHold();
+		if (realScreen && mc.gui.screen() == null) realScreen = false;
+		if (pendingChat != null) {
+			ChatComponent.ChatMethod m = pendingChat;
+			pendingChat = null;
+			if (mc.gui.screen() == null) {
+				mc.gui.openChatScreen(m);
+				realScreen = true;
+			}
+		}
 
 		StatusPayload s = OperatorState.status;
 		boolean mouseOnline = s != null && s.mouseOnline();
@@ -161,6 +199,8 @@ public class ViewerClient implements ClientModInitializer {
 		heldKeys.clear();
 		heldButtons.clear();
 		unlockedByEscape = false;
+		realScreen = false;
+		pendingChat = null;
 		escDownSince = 0L;
 		escToggled = false;
 		vInit = false;
@@ -189,7 +229,11 @@ public class ViewerClient implements ClientModInitializer {
 		MouseHandler mh = mc.mouseHandler;
 		MouseHandlerInvoker inv = (MouseHandlerInvoker) (Object) mh;
 		long w = mc.getWindow().handle();
-		syncCursor(mh);
+		// 視点主が本物のマウスを使えるときもあるので、毎回いまの位置から始める
+		vx = mh.xpos();
+		vy = mh.ypos();
+		lastGrabbed = mh.isMouseGrabbed();
+		vInit = true;
 		ViewerInject.injecting = true;
 		try {
 			if (p.dx() != 0f || p.dy() != 0f) {
